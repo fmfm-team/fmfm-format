@@ -93,7 +93,7 @@ just ci-all     # フォーマット、生成インターフェース、js + nat
 
 その他のレシピ: `just fmt`、`just test-update`(スナップショット更新)、`just info`(`pkg.generated.mbti` の再生成)、`just target=native test`。人間と AI エージェント向けの貢献ガイドラインは [AGENTS.md](AGENTS.md)(英語)にあります。
 
-Docker と Docker Sandboxes(`sbx`)の設定はプロジェクトテンプレートから引き継いでいます。[`.sandbox/README.md`](.sandbox/README.md) と [runbook](docs/knowledge/runbooks/agent-sandbox-sbx.md) を参照してください。
+Docker と Docker Sandboxes(`sbx`、v0.51.0 以降)の設定はプロジェクトテンプレートから引き継いでいます。AI エージェントを microVM で動かすには、ホスト側で `sbx env run ./.sandbox/claude-auto`(Claude Code、auto permission mode)または `sbx env run ./.sandbox/codex-approve`(Codex、approve-for-me)を実行します。[`.sandbox/README.md`](.sandbox/README.md) と [runbook](docs/knowledge/runbooks/agent-sandbox-sbx.md) を参照してください。
 
 ## 貢献
 
