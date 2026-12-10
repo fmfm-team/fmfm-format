@@ -13,5 +13,8 @@ target
 .env
 .env.local
 
+# Personal sbx environment-file overlay (absolute host paths)
+.sandbox/local.yaml
+
 # Local scratch files (e.g. project briefs) that must not reach the public repo
 tmp/

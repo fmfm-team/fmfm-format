@@ -1,35 +1,43 @@
 # .sandbox
 
-Kits for running AI agents inside a microVM with [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`).
+Kits for running AI agents inside a microVM with [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`), written to [kit spec v3](https://github.com/docker/sandbox-kit-spec/blob/main/docs/spec/SPEC-v3.md) (sbx v0.51.0+).
 
 - `kit/` — shared mixin (MoonBit toolchain + just + Node + C toolchain, Codex delegation, network / credential rules)
-- `claude-auto/` / `codex-approve/` — fork kits that replace the built-in agents' default YOLO launch command
+- `claude-auto/` / `codex-approve/` — [environment files](https://docs.docker.com/ai/sandboxes/configuration/environment-files/) (`sbxenv.yaml`): agent + kit + clone mode, with the built-in YOLO launch command replaced
 
 ## Usage
 
-**Run these on the host** — there is no `sbx` inside the VM. Sandbox names are listed by `sbx ls` (default: `<agent>-<directory-name>`).
+**Run these on the host** — there is no `sbx` inside the VM. Sandboxes are named `claude-<directory-name>` / `codex-<directory-name>` after the checkout directory (`sbx ls`).
 
 ```bash
-# Create the sandbox (--clone is mandatory; the agent is not started yet)
-sbx create --clone --kit ./.sandbox/kit claude .
+# Preview what gets created (sandbox, kit, git remote, launch command)
+sbx env plan ./.sandbox/claude-auto
 
-# Launch the agent. Always enter this way: `sbx run` would start the default YOLO entrypoint.
-sbx exec -it -w "$PWD" claude-<directory-name> claude --permission-mode auto
+# Create on first run, then attach; later runs re-attach (asks for approval once).
+# Always enter this way — `sbx run` / `sbx env exec` start the default YOLO launch.
+sbx env run ./.sandbox/claude-auto
 
-# Register a fine-grained GitHub PAT for this sandbox only (the value is prompted for)
+# Register a fine-grained GitHub PAT for this sandbox only (the value is prompted for;
+# takes effect immediately, no recreate needed)
 sbx secret set github --sandbox claude-<directory-name>
 
-# List / stop / remove (rm wipes all VM state, including commits that were not pushed)
+# Codex works the same way
+sbx env run ./.sandbox/codex-approve
+
+# List / stop / remove (env rm wipes all VM state, including commits that were not
+# pushed, plus the sandbox's secrets and its sandbox-<name> git remote)
 sbx ls
-sbx stop <sandbox-name>
-sbx rm <sandbox-name>
+sbx stop claude-<directory-name>
+sbx env rm ./.sandbox/claude-auto
 ```
 
-After changing a kit, apply it with `sbx rm` and recreate the sandbox.
+Arguments after `--` **replace** the launch arguments, so restate the permission flag: `sbx env run ./.sandbox/claude-auto -- --permission-mode auto --continue`.
+
+After changing the kit, `sbx env rm` and run again to apply it. Personal additions (extra read-only folders and the like) go in the gitignored `.sandbox/local.yaml`, passed after the base file: `sbx env run ./.sandbox/claude-auto ./.sandbox/local.yaml`.
 
 ## Reviewing the sandbox's changes on the host
 
-With `--clone`, commits made in the sandbox do not reach the host on their own. A running sandbox exposes a git daemon, reachable as the `sandbox-<sandbox-name>` remote.
+In clone mode, commits made in the sandbox do not reach the host on their own. A running sandbox exposes a git daemon, reachable as the `sandbox-<sandbox-name>` remote.
 
 ```bash
 # Just look at the changes

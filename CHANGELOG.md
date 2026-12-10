@@ -13,6 +13,10 @@ version of the specification is tracked separately in `docs/spec/format.md`.
 - MoonBit packages `diagnostic`, `syntax` (front matter split, directive scanner, attribute grammar), `frontmatter` (position-aware node tree), `ast` (typed model, RFC 3339 date-times, number lexer), `semantic` (lowering and validation), `json` (export and dump), `html` (semantic renderer, page wrapper) and the root facade `analyze`, all with snapshot tests on the js and native targets.
 - `examples/kumotori-traverse.md`, a complete sample log.
 
+### Changed
+
+- Docker Sandboxes kit updated to kit spec v3 (sbx v0.51.0+): the fork kits `claude-auto` / `codex-approve` became environment files (`sbxenv.yaml`) launched with `sbx env run ./.sandbox/claude-auto` / `./.sandbox/codex-approve`; the network allowlist is split into install / runtime phases, and the MoonBit package CDN host is now `d251robtodj7m8.cloudfront.net`.
+
 ### Pending
 
 - Markdown adapter (`moonbit-community/cmark`) and YAML reader (`moonbit-community/yaml`), the `fmfm` CLI, default CSS, and golden tests over `examples/`.

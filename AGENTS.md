@@ -11,7 +11,7 @@ This is the reference implementation of **fmfm**, a Markdown-based hiking-log fo
 - `docs/spec/` — the normative format specification, English (`format.md`, canonical) and Japanese (`format.ja.md`). Change both together.
 - `docs/knowledge/` — OKF knowledge bundle: ADRs, architecture notes, conventions, research, runbooks. Record decisions and rationale there, not in chat logs. Start at `docs/knowledge/index.md`.
 - `examples/` — complete sample logs; they double as documentation and (soon) golden-test inputs.
-- `Dockerfile`, `compose*.yml`, `.sandbox/` — containers and Docker Sandboxes (`sbx`) kits inherited from the template; see `docs/knowledge/runbooks/agent-sandbox-sbx.md`.
+- `Dockerfile`, `compose*.yml`, `.sandbox/` — containers and the Docker Sandboxes (`sbx`) kit (spec v3) and environment files inherited from the template; launch an agent from the host with `sbx env run ./.sandbox/claude-auto` (or `./.sandbox/codex-approve`). See `docs/knowledge/runbooks/agent-sandbox-sbx.md`.
 
 Architecture rules (see ADR-0001/0002): no package but the adapters may import the Markdown or YAML library; `html` and `semantic` never import each other; nothing OS-specific below `cli`.
 
