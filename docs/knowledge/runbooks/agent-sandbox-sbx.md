@@ -1,14 +1,14 @@
 ---
 type: Runbook
 title: AI agent sandbox (Docker Sandboxes / sbx)
-description: Operating a microVM-isolated agent runtime with sbx and the kits in .sandbox/
+description: Operating a microVM-isolated agent runtime with sbx, the kit spec v3 kit and the environment files in .sandbox/
 tags: [sandbox, agents, security]
-timestamp: 2026-10-20T00:00:00Z
+timestamp: 2026-11-09T00:00:00Z
 ---
 
 # AI agent sandbox (Docker Sandboxes / sbx)
 
-Runs AI agents inside a microVM with [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`). The kits live in `.sandbox/`. This is the only supported agent runtime for this repository (the Dev Container was removed in 2026-10 once sbx proved itself in daily use).
+Runs AI agents inside a microVM with [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`). The kit and the environment files live in `.sandbox/`. This is the only supported agent runtime for this repository (the Dev Container was removed in 2026-10 once sbx proved itself in daily use).
 
 What it guarantees:
 
@@ -23,7 +23,7 @@ What has and has not been verified is tracked in [sbx verification](/docs/knowle
 
 ## Prerequisites and install
 
-macOS 14+ / Apple Silicon, Windows 11, or Ubuntu 24.04+ (KVM enabled). Docker Desktop / Engine is not required.
+macOS 14+ / Apple Silicon, Windows 11, or Ubuntu 24.04+ (KVM enabled). Docker Desktop / Engine is not required. **sbx v0.51.0 or later** — the kit is written to kit spec v3 and the launchers are environment files, both of which need it.
 
 ```bash
 brew install docker/tap/sbx   # macOS; see the official docs for other OSes
@@ -31,40 +31,37 @@ sbx version
 sbx login                     # required — every command fails with an auth error otherwise
 ```
 
-You may be asked to pick a default network policy on first use. Choose **Locked Down or Balanced**; the kit adds the domains it needs through `allow`.
+You may be asked to pick a default network policy on first use. Choose **Locked Down or Balanced**; the kit adds the domains it needs.
 
 ## First-time setup
-
-The built-in agents launch in YOLO mode by default, so the launch command is overridden (next section). The steps below are **method A**, which keeps subscription auth (Claude Max / ChatGPT).
 
 ```bash
 cd <checkout of this repository>
 
-# 1) Create the sandbox only (the agent is not started). The positional argument
-#    is the built-in agent type. --clone is mandatory (see below). Approve the
-#    credentials prompt shown at creation.
-sbx create --clone --kit ./.sandbox/kit claude .
+# 1) Preview what gets created (sandbox, kit, git remote, launch command)
+sbx env plan ./.sandbox/claude-auto
 
-# 2) Launch with the permission mode you want. Always enter this way —
-#    `sbx run` would start the YOLO entrypoint.
-sbx exec -it -w "$PWD" claude-<directory-name> claude --permission-mode auto
+# 2) Create on first run (install hooks run here), then attach with
+#    `claude --permission-mode auto`. Approve the plan once when asked.
+#    Always enter this way — `sbx run` / `sbx env exec` start the default YOLO launch.
+sbx env run ./.sandbox/claude-auto
 
-# 3) Register a fine-grained GitHub PAT scoped to that sandbox (value is prompted for)
+# 3) Register a fine-grained GitHub PAT scoped to that sandbox (value is prompted for;
+#    applies immediately, no recreate needed)
 sbx secret set github --sandbox claude-<directory-name>
 
-# Codex works the same way.
-sbx create --clone --kit ./.sandbox/kit codex .
-sbx exec -it -w "$PWD" codex-<directory-name> codex --approve-for-me
+# Codex works the same way (`codex --approve-for-me`).
+sbx env run ./.sandbox/codex-approve
 ```
 
-Without `--name`, the sandbox is called `<agent>-<directory-name>` (check with `sbx ls`, or `$SANDBOX_NAME` inside the VM). Pass `--name` only when you want several sandboxes on the same checkout. Each agent needs its own first-time authentication (browser login etc.); VM state persists until `sbx rm`.
+The sandbox is called `<agent>-<directory-name>` (check with `sbx ls`, or `$SANDBOX_NAME` inside the VM). Subscription auth (Claude Max / ChatGPT) is kept, because the environment file selects the built-in agent rather than replacing it. Each agent needs its own first-time authentication; VM state persists until `sbx env rm`.
 
 > **Never use `-g` (global).** A global secret can be injected into other repositories' sandboxes, which defeats per-repository scoping. The argument shape of `sbx secret set` has changed between CLI versions — if it differs, check `sbx secret set --help`.
 
 What the kit (`.sandbox/kit/spec.yaml`) sets up at creation:
 
 - the MoonBit toolchain (latest, same as the Dockerfile and CI), symlinked into `/usr/local/bin` so non-interactive agent shells find it
-- `just` (pinned to the Dockerfile's version), Node for the js target, `build-essential` for the native target
+- `just` (pinned to the Dockerfile's version), Node for the js target (Debian's, when the image has no npm), `build-essential` for the native target
 - a populated mooncakes registry index (`moon update`)
 - the Codex CLI plus its Claude Code plugin registration, and a Codex config seed (never overwrites an existing one)
 - the network allowlist and the GitHub PAT header-injection rule
@@ -76,47 +73,87 @@ moon version --all && just --version
 just ci-all          # fmt/info checks + js and native tests
 ```
 
+## Environment files
+
+Each launch is described by an [environment file](https://docs.docker.com/ai/sandboxes/configuration/environment-files/) (`sbxenv.yaml`, experimental) that pins the agent, the shared kit (`../kit`), the workspace (`../..` = the repository root, resolved from the file's directory) with `clone: true`, and the launch command:
+
+| File | Agent | Launch |
+|---|---|---|
+| [claude-auto/sbxenv.yaml](/.sandbox/claude-auto/sbxenv.yaml) | `claude` | `claude --permission-mode auto` |
+| [codex-approve/sbxenv.yaml](/.sandbox/codex-approve/sbxenv.yaml) | `codex` | `codex --approve-for-me` |
+
+The files set no `name:`, so each checkout directory gets its own sandbox. `--name` overrides it, and then every `sbx env` command for that sandbox needs the same `--name`.
+
+| Command | What it does |
+|---|---|
+| `sbx env plan <dir>` | Prints what applying the file would set up, without applying it |
+| `sbx env run <dir>` | Creates the sandbox if missing (running the kit's install hooks), then attaches with the file's launch command. On an existing sandbox it only starts and re-attaches |
+| `sbx env create <dir>` | Creates without attaching |
+| `sbx env exec <dir> -- <cmd>` | Runs a command in the sandbox — **without** the launch override |
+| `sbx env rm <dir>` | Removes the sandbox, the secrets scoped to it, and its `sandbox-<name>` git remote |
+
+Passing several paths deep-merges them in order (later files win; `entrypoint` / `cmd` arrays are replaced, not concatenated) — that is how a personal overlay such as `.sandbox/local.yaml` layers on top (see "Giving the agent access to other host folders"). Changes to kits, workspaces, and secrets declared in the file apply only at creation (`sbx env rm` + run); `entrypoint` / `cmd` apply on every run. Applying a file asks for approval once per change (`--force` skips the prompt).
+
 ## Overriding the YOLO default
 
-The built-in defaults are `claude --dangerously-skip-permissions` and `codex --dangerously-bypass-approvals-and-sandbox`. In the sandbox they are replaced with `claude --permission-mode auto` (the model decides, but nothing is bypassed) and `codex --approve-for-me` (keeps workspace-write and routes approval requests to the automatic reviewer).
+The built-in agent kits (`docker.io/sbx/<agent>:latest`; check with `sbx kit inspect docker.io/sbx/claude:latest` → "Run Options") default to `claude --dangerously-skip-permissions` and `codex --dangerously-bypass-approvals-and-sandbox`. In the sandbox they are replaced with `claude --permission-mode auto` (the model decides, but nothing is bypassed) and `codex --approve-for-me` (keeps workspace-write and routes approval requests to the automatic reviewer).
 
 The microVM contains the blast radius either way; the permission layer is what keeps an agent from, say, force-pushing over a branch through the injected GitHub credential.
 
-**Pass-through with `--` cannot do this** — leading flags are appended after the default ones, so the bypass flag stays. There are two ways; choose by how you authenticate.
+**Pass-through with `sbx run claude -- <args>` cannot do this** — the arguments are appended after the default ones, so the bypass flag stays. In kit spec v3 a mixin cannot change the workload's launch command and there is no fork (`extends`), so the override lives in the environment file:
 
-### Method A: `sbx create` + `sbx exec` (subscription auth)
-
-The procedure under "First-time setup". `sbx create` builds the sandbox without starting the agent, so the YOLO entrypoint is never hit and the agent type stays the built-in one. Credential injection is done by the host-side proxy intercepting traffic, so a process started through `sbx exec` is inside the same boundary.
-
-Caveat: **reconnect through `sbx exec` too.** Entering with `sbx run` starts the default YOLO entrypoint.
-
-### Method B: fork kits (when API-key billing is acceptable)
-
-`sandbox.entrypoint` / `sandbox.command` are only valid in a `kind: sandbox` kit (a mixin must not declare `sandbox:`), so thin fork kits that `extends` the built-in agents are provided (`.sandbox/claude-auto/`, `.sandbox/codex-approve/`).
-
-```bash
-sbx run claude-auto   --clone --kit ./.sandbox/kit --kit ./.sandbox/claude-auto
-sbx run codex-approve --clone --kit ./.sandbox/kit --kit ./.sandbox/codex-approve
+```yaml
+entrypoint: [claude]
+cmd: [--permission-mode, auto]
 ```
 
-A fork kit inherits everything but the launch command from its parent. **Both** `entrypoint` and `command` are declared because it is not published which one carries the parent's bypass flag; replacing only one could leave YOLO in place with no visible error.
+- **Both** `entrypoint` and `cmd` are declared so nothing of the built-in default (the bypass flag) is inherited — an omitted field inherits the default.
+- Arguments after `--` replace `cmd`: `sbx env run ./.sandbox/claude-auto -- --permission-mode auto --continue`. Leaving the permission flag out of that list drops it.
+- The override applies only to `sbx env run`. `sbx run`, `sbx env exec` and `sbx exec` start or run under the default YOLO launcher, so **reconnect with `sbx env run` too**.
 
-> **Auth constraint:** a kit that `extends` a built-in agent cannot use the proxy-managed OAuth. Register an API key on the host before launching (`sbx secret set anthropic` / `openai`). Running `/login` inside the VM would store a real token in the VM, which breaks the model. To stay on subscription billing, use method A.
+Verify inside the VM with `ps -eo args | grep -E '^(claude|codex)'`: the replacement command must appear with **no bypass flag left**.
+
+> Before v0.51.0 this repository used `sbx create` + `sbx exec` (method A) or fork kits that `extends` the built-in agent (method B). Fork kits no longer load (`"claude" is no longer a built-in agent`); `sbx create --clone --kit ./.sandbox/kit claude .` + `sbx exec` should still work with the v3 kit (unverified), but the environment file replaces it — it also pins clone mode and the kit so they can't be forgotten.
 
 ### Relationship to config files
 
-The Codex `config.toml` seed follows the same policy, but **launch flags win**. sbx also plants `"defaultMode": "bypassPermissions"` in the VM's `~/.claude/settings.json`, so do not expect repository-side settings to take precedence — always state the mode with a flag, and confirm with `ps -eo args | grep -E 'claude|codex'` that no bypass flag is present.
+The kit's Codex `config.toml` seed follows the same policy, but **launch flags win**. sbx also plants `"defaultMode": "bypassPermissions"` in the VM's `~/.claude/settings.json`, so do not expect repository-side settings to take precedence — always state the mode with a flag.
+
+In a **codex** sandbox the built-in kit seeds its own `~/.codex/config.toml` first (`approval_policy = "never"`, `sandbox_mode = "danger-full-access"`), so the kit's seed is skipped and `--approve-for-me` (which forces workspace-write + auto-review) is the only guard; a bare `codex` started some other way inside that sandbox runs YOLO. In a claude sandbox the kit's seed is what applies when Claude Code delegates to Codex.
+
+## Kit spec v3
+
+sbx v0.51.0 resolves built-in agent names to published v3 kits, and **v1/v2 kits can no longer be combined with them**. [kit/spec.yaml](/.sandbox/kit/spec.yaml) is a v3 mixin (first line `# syntax=docker/sandbox-kit:3`). Mapping from the old v2 fields:
+
+| v2 | v3 |
+|---|---|
+| `name` | none (identity is the reference); `displayName` / `description` only |
+| `setup.install[]` | `com.docker.sandbox/lifecycle@1` → `install[]` |
+| `setup.files[]` (`onlyIfMissing`) | `lifecycle@1` → `files[]` (`overwrite: false`). This kit writes the Codex seed from an install hook instead |
+| `${WORKDIR}` | hook `env: [WORKSPACE_DIR]` |
+| `permissions.network.allow` | `com.docker.sandbox/network-policy@1` → `install.allow` / `runtime.allow` |
+| `credentials[]` | `com.docker.sandbox/credential@1` (`phase: runtime`, `optional: true`) |
+| `agentInstructions` | `com.docker.sandbox/agent-context@2` |
+
+What behaves differently in v3:
+
+- **The install phase has its own network allowlist.** `install.allow` is open only while install hooks run and closes before the agent starts. When a hook gains a download source, add it to `install.allow` too.
+- **Hook environments are deny-by-default.** Only basics (`PATH`, `HOME`, …) and proxy/certificate settings pass through; anything else is listed in the hook's `env`. Root hooks may not have `/usr/local/bin` first on `PATH`, so the smoke-test hook prepends it.
+- **The base image is Docker Hardened Images (Debian 13, not Ubuntu) on 16K memory pages**, with no Node. The kit installs Debian's `nodejs` / `npm` (v20) for the js target; the MoonBit toolchain and `just` run fine on 16K pages.
+- **A descriptor-only mixin needs no build step** — the local directory is used as is. Validate with `sbx kit validate ./.sandbox/kit`.
+- **The built-in opencode kit still uses `agent-context@1`**, which can't compose with this kit's `@2`.
+- Sandboxes created before v0.51.0 stay on the v2 setup; remove and recreate them.
 
 ## Day-to-day operation
 
-- Re-entering from the same workspace reconnects to the existing sandbox (install steps do not re-run)
-- `sbx ls` lists, `sbx stop <name>` stops, `sbx rm <name>` removes (**all VM state is lost** — unpushed commits included)
-- After changing a kit, apply it with `sbx rm` and recreate (`sbx kit add` rejects kits that contain `setup.files`)
+- `sbx env run` on an existing sandbox reconnects (install steps do not re-run)
+- `sbx ls` lists, `sbx stop <name>` stops, `sbx env rm ./.sandbox/claude-auto` removes (**all VM state is lost** — unpushed commits included — along with the sandbox's secrets and its git remote)
+- After changing the kit, `sbx env rm` and run again to apply it, then re-register the sandbox's secrets
 - The MoonBit toolchain tracks `latest` and is installed once at creation. To pick up a new release, recreate the sandbox (or re-run the installer inside the VM)
 
 ## Always use clone mode
 
-`sbx run` / `sbx create` default to direct mode (host filesystem pass-through). **Always pass `--clone` in this repository.** Direct mode has problems that cannot be worked around by convention:
+The environment files set `clone: true` (`--clone=false` would override it — don't). Direct mode (host filesystem pass-through) has problems that cannot be worked around by convention:
 
 1. `_build/` and `.mooncakes/` would be shared with the host, so platform-specific artifacts (darwin vs. linux native builds, `moon` caches) clash. The host's pre-commit hooks (`language: system`, running the host's `moon`) would then operate on a build directory the VM keeps rewriting
 2. virtiofs reports `st_size` 0 for symlinks, so a tracked symlink shows up as a "content deleted" diff and can be committed broken. This repository tracks none today, but nothing would warn you when one appears
@@ -130,61 +167,61 @@ What changes operationally:
 - **Results come back via push.** `git push` (https) goes through the proxy's header injection, so pushing a branch and opening a PR is the main path
 - To take commits to the host without pushing, use the git daemon the sandbox exposes (only while it runs): `git fetch sandbox-<sandbox-name>` — see [`.sandbox/README.md`](/.sandbox/README.md)
 - Conversely, commits added on the host after creation are pulled from the read-only bind mount of the host repository: `git fetch /run/sandbox/source` (`origin` points at GitHub and lacks the host's unpushed commits)
-- **`sbx rm` destroys unpushed commits.** Have long unattended runs push frequently
+- **`sbx env rm` destroys unpushed commits.** Have long unattended runs push frequently
 
 ## Giving the agent access to other host folders
 
-Append paths to the positional arguments of `sbx create` / `sbx run`. The first path is the primary workspace; the rest are extra mounts.
+Extra host folders are declared in an environment file as `additionalWorkspaces` — always **direct** mounts (not cloned), visible in the VM under the host's absolute path, and applied only at creation. Keep personal paths out of the committed files: put them in the gitignored `.sandbox/local.yaml` and pass it after the base file.
 
-```bash
-sbx create --clone --kit ./.sandbox/kit claude . ~/develop/other-repo:ro ~/docs/design-notes:ro
+```yaml
+# .sandbox/local.yaml — sbx env run ./.sandbox/claude-auto ./.sandbox/local.yaml
+schemaVersion: "1"
+additionalWorkspaces:
+  - path: /Users/me/develop/other-repo   # absolute: `~` is not expanded, and relative
+    readOnly: true                       # paths resolve from this file's directory
 ```
 
-- Extra workspaces are outside `--clone` and always direct-mounted, visible in the VM under the host's absolute path
-- **Always add `:ro` for reference material** — being direct mounts, the direct-mode problems above apply in full. Do not pass folders containing `_build/` or `node_modules/`
-- Workspaces can only be added at creation; adding one later means recreating
+- **Always set `readOnly: true` for reference material** — being direct mounts, the direct-mode problems above apply in full. Do not pass folders containing `_build/` or `node_modules/`
+- Pass the overlay on every `sbx env run` so the plan stays the same; adding a folder later means recreating
 
-Other hand-off options: single files with `sbx cp ./config.json <sandbox-name>:/home/agent/` (works both ways), this repository's latest commits via `/run/sandbox/source`, and VM-local scratch space via the kit's `volumes:` (not a host bind mount).
+Other hand-off options: single files with `sbx cp ./config.json <sandbox-name>:/home/agent/` (works both ways), and this repository's latest commits via `/run/sandbox/source`.
 
 ## What sbx inherits on its own
 
-Some host config is inherited automatically (observed with the claude template):
+Observed with the v0.51.0 claude kit:
 
-- git identity (`user.name` / `user.email`) comes from the host
-- the global gitignore is placed at `/home/agent/.gitignore_global`
-- `~/.claude/skills` is a **read-write virtiofs bind mount** from the host — if the agent edits it, the host sees the change
+- **git identity is not inherited** (v2 copied the host's). Set `user.name` / `user.email` once inside the sandbox before the agent commits; the kit's agent context tells the agent to ask rather than invent one
+- a global gitignore is wired up (`core.excludesFile`)
+- `~/.claude/skills` is a **read-only** virtiofs mount from the host (v2 mounted it read-write). `sandboxOptions.skills` in an environment file can set `readwrite` or `off`
 
-Not inherited (created fresh in the VM): `~/.claude/settings.json`, `statusline-command.sh`, `~/.claude.json`.
-
-Three ways to bring host-specific Claude Code config in: the kit's `setup.files` for anything the team should share (it is committed), `sbx cp` for personal settings (repeat after every recreate), and an extra `<path>:ro` workspace for reference-only files (**never pass `~/.claude` wholesale** — `.credentials.json` holds the host's real tokens).
+Not inherited (created fresh in the VM): `~/.claude/settings.json`, `statusline-command.sh`, `~/.claude.json`. Bring personal files in with `sbx cp` (repeat after every recreate); **never mount `~/.claude` wholesale** — `.credentials.json` holds the host's real tokens.
 
 ```bash
 sbx cp ~/.claude/statusline-command.sh <sandbox-name>:/home/agent/.claude/statusline-command.sh
 ```
 
-Do not overwrite `settings.json` wholesale (the VM-side `apiKeyHelper` and other proxy-managed auth keys would be lost). Append only the keys you need and rewrite home paths to `/home/agent`.
+Do not overwrite the VM's `settings.json` (the built-in kit writes it at creation, proxy-managed auth keys included). Copy your settings to a separate file (e.g. `/home/agent/.claude/host-settings.json`, host-home paths rewritten to `/home/agent`) and add `--settings <that file>` to the launch `cmd` in a local overlay instead.
 
 ## Auditing the network policy
 
-Outbound traffic is deny-by-default, but **the default allowlist contains broad wildcards**. Review it once with `sbx policy ls`. The kit's `permissions.network.allow` adds to the default — it does not trim it (narrowing is done on the host with `sbx policy`; deny beats allow).
+Outbound traffic is deny-by-default, but **the default allowlist contains broad wildcards**. Review it once with `sbx policy ls`. The kit's `network-policy@1` entries add to the default — they do not trim it (narrowing is done on the host with `sbx policy`; deny beats allow).
 
-When probing from inside the VM, **judge by the body, not the HTTP status**. Allowed domains return 4xx routinely (`claude.ai` answers 403 with a Cloudflare bot challenge, `api.anthropic.com` answers 404 on GET `/`). A denial has a body that starts with `Blocked by network policy`.
+When probing from inside the VM, **judge by the body, not the HTTP status**. Allowed domains return 4xx routinely (`claude.ai` answers 403 with a Cloudflare bot challenge, `api.anthropic.com` answers 404 on GET `/`). A denial is a 403 whose body reads `Approval required for <host>:<port>.`
 
 ```bash
 curl -s https://example.com/ | head -1
-# Blocked by network policy: domain example.com:443
-#   detail: no matching allow rule — blocked by default deny policy
+# Approval required for example.com:443.
 ```
 
-MoonBit-specific domains in the kit: `cli.moonbitlang.com` (installer + binaries), `mooncakes.io` (registry index, fetched over git), `download.mooncakes.io` (package archives and `symbols.zip`) and `d15l9c1mnzh3r.cloudfront.net` (the CloudFront distribution `download.mooncakes.io` 302-redirects to — allow exactly this host, never `*.cloudfront.net`). If `moon update` or a dependency download is blocked, the body above names the missing domain — add it to the kit and recreate.
+MoonBit-specific domains in the kit: `cli.moonbitlang.com` (installer + binaries), `mooncakes.io` (registry index, fetched over git), `download.mooncakes.io` (package archives on older `moon` releases) and `d251robtodj7m8.cloudfront.net` (the CloudFront distribution current `moon` downloads package archives from — allow exactly this host, never `*.cloudfront.net`). The distribution has changed before (`d15l9c1mnzh3r` until 2026-10). If `moon update` or a dependency download is blocked, the denial names the missing host — add it to the kit's `install` and/or `runtime` allowlist and recreate.
 
 ## Task secrets
 
 ```bash
-sbx secret set example --sandbox <sandbox-name>   # the name matches the kit's credentials `service`
+sbx secret set example --sandbox <sandbox-name>   # the name matches the credential's `service`
 ```
 
-Adding an entry to the kit's `credentials` (spec.yaml has a commented template) makes the host-side proxy inject the header only on requests to the listed domains. The VM's environment variable holds a sentinel. Kit changes need a recreate, but sandbox-scoped secrets take effect immediately, even while running.
+Adding a `credential@1` entry to the kit (spec.yaml has a commented template) makes the host-side proxy inject the header only on requests to the listed domains; each inject domain must also be in `runtime.allow`. The VM's environment variable holds a sentinel. Kit changes need a recreate, but a sandbox-scoped secret takes effect immediately, even while running. It does **not** survive `sbx env rm` — re-register it after every recreate.
 
 Values live on the host only and never enter the VM; injection is per domain (HTTP header), so a compromised VM leaks nothing and abuse is limited to the allowed domains. Revoke by replacing the secret and revoking at the issuer.
 
@@ -221,7 +258,7 @@ A sandbox is built from one template image, but the kit installs the delegate al
 
 - The kit installs the Codex CLI and registers it as a Claude Code plugin (`codex-rescue` + `/codex`); a no-op in a codex sandbox thanks to the `command -v` guard
 - The shared Codex config seed keeps delegated runs from stalling on an approval prompt
-- The delegate authenticates either by interactive login inside the sandbox (persists until `sbx rm`) or by proxy injection (`sbx secret set openai --sandbox <sandbox-name>`). With subscription auth, interactive login is the only option
+- The delegate authenticates either by interactive login inside the sandbox (persists until `sbx env rm`) or by proxy injection (`sbx secret set openai --sandbox <sandbox-name>`). With subscription auth, interactive login is the only option
 
 **Cooperation across sandboxes is essentially impossible** (filesystems and networks are isolated, and in clone mode each holds its own clone). Hand-offs would have to go through GitHub, so keep tightly coupled orchestration inside one sandbox.
 

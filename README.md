@@ -93,7 +93,7 @@ just ci-all     # formatting, generated interfaces, js + native tests — same a
 
 Other recipes: `just fmt`, `just test-update` (refresh snapshots), `just info` (regenerate `pkg.generated.mbti`), `just target=native test`. Contributor guidelines for humans and AI agents are in [AGENTS.md](AGENTS.md).
 
-Docker and Docker Sandboxes (`sbx`) set-ups are inherited from the project template; see [`.sandbox/README.md`](.sandbox/README.md) and the [runbook](docs/knowledge/runbooks/agent-sandbox-sbx.md).
+Docker and Docker Sandboxes (`sbx`, v0.51.0+) set-ups are inherited from the project template. To run an AI agent in a microVM, use `sbx env run ./.sandbox/claude-auto` (Claude Code, auto permission mode) or `sbx env run ./.sandbox/codex-approve` (Codex, approve-for-me) on the host; see [`.sandbox/README.md`](.sandbox/README.md) and the [runbook](docs/knowledge/runbooks/agent-sandbox-sbx.md).
 
 ## Contributing
 

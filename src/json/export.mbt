@@ -67,7 +67,7 @@ fn common(c : @ast.Common, positions~ : Bool) -> Array[(String, Json?)] {
     ("id", str(c.id)),
     ("class", strings(c.classes)),
     ("extra", string_map(c.extra)),
-    ("range", if positions { Some(c.range.to_json()) } else { None }),
+    ("range", if positions { Some(ToJson::to_json(c.range)) } else { None }),
   ]
 }
 
@@ -78,7 +78,7 @@ fn block(b : @ast.Block, positions~ : Bool) -> Json {
       obj([
         ("type", Some(Json::string("markdown"))),
         ("source", Some(Json::string(m.source))),
-        ("range", if positions { Some(m.range.to_json()) } else { None }),
+        ("range", if positions { Some(ToJson::to_json(m.range)) } else { None }),
       ])
     Waypoint(w) =>
       obj(
@@ -201,6 +201,6 @@ pub fn dump(
     ("declared_format_version", str(doc.metadata.format_version)),
     ("metadata", Some(metadata(doc.metadata))),
     ("blocks", Some(blocks(doc.blocks, positions=true))),
-    ("diagnostics", Some(Json::array(diagnostics.map(d => d.to_json())))),
+    ("diagnostics", Some(Json::array(diagnostics.map(d => ToJson::to_json(d))))),
   ])
 }

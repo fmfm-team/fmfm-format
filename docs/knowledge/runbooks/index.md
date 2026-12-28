@@ -3,7 +3,7 @@ type: Index
 title: Runbooks
 description: Incident response and routine operational procedures
 tags: [runbooks]
-timestamp: 2026-10-28T00:00:00Z
+timestamp: 2026-12-09T00:00:00Z
 ---
 
 # Runbooks
@@ -12,4 +12,4 @@ Incident response and routine operational procedures. A good runbook pairs **rep
 
 ## Index
 
-* [agent-sandbox-sbx.md](agent-sandbox-sbx.md) — Running AI agents in a microVM with Docker Sandboxes (sbx) and the kits in `.sandbox/`
+* [agent-sandbox-sbx.md](agent-sandbox-sbx.md) — Running AI agents in a microVM with Docker Sandboxes (sbx): the kit spec v3 kit and environment files in `.sandbox/`
