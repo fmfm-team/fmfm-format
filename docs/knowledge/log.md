@@ -1,5 +1,10 @@
 # Knowledge Bundle Update Log
 
+## 2026-12-09
+
+* **Update**: [runbooks/agent-sandbox-sbx.md](/docs/knowledge/runbooks/agent-sandbox-sbx.md) — kit spec v3 and environment files (`sbx env run`) replace `sbx create` + `sbx exec` and the fork kits; mounts move to `additionalWorkspaces`. Ported from the project template.
+* **Update**: [research/sbx-verification.md](/docs/knowledge/research/sbx-verification.md) — the template's sbx v0.51.0 measurements (Debian base, new CloudFront host, codex kit's YOLO seed) plus the static checks re-run here on v0.55.0; v2-era results kept as carried-over.
+
 ## 2026-10-28
 
 * **Bootstrap (fmfm)**: the template samples were replaced with the project's first real knowledge.
