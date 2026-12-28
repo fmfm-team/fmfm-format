@@ -10,7 +10,7 @@
 /// }
 /// ```
 pub fn escape(s : String) -> String {
-  let sb = StringBuilder(size_hint=s.length())
+  let sb = StringBuilder(capacity=s.length())
   for c in s {
     match c {
       '&' => sb.write_string("&amp;")
